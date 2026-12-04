@@ -9569,6 +9569,28 @@ not the sync, so it can change without a re-pull. Measured first run: 6,026 vend
 Reuses \`WorldMap\` from \`bc-reports/ShipMaps.tsx\` (takes \`{country: <alpha-2>, count}\`) and
 \`lib/country-names.ts\`. Table: \`BcVendor\`, unique on \`vendorNo\`.`,
   },
+  {
+    filename: "reference_tablet_review.md",
+    content: `---
+name: tablet-review
+description: "Tablet cataloguing's Review tab is its own screen (2026-12-04): AI-flagged lots only, one at a time, Ignore or Edit. The Auction Manager's Review tab is unchanged."
+metadata:
+  node_type: memory
+  type: reference
+---
+
+# Tablet Review: flagged lots, one at a time (2026-12-04)
+
+Jordan: a much simpler Review for **tablet cataloguing only**, showing only lots the AI flagged, clicked through like a slideshow. The Auction Manager's Review tab (\`review-tab.tsx\`) is kept exactly as it was and must not be changed for this.
+
+- \`app/(app)/tools/cataloguing/tablet/auctions/[id]/tablet-review.tsx\`, rendered by \`tablet-tabs.tsx\` in place of the shared ReviewTab.
+- Lots come from the existing \`/api/catalogue/review-lots\`, kept where \`aiFlagNote\` is set. No new route, table or column.
+- Each lot shows the first photo (tap opens the shared \`LotPhotoViewer\` with every photo and zoom), what the AI flagged, the key points (read only) and the description.
+- **Ignore this flag** = \`saveAiFlagNote(id, null)\`. **Edit the description** then Save = \`saveLotDescription\`, which also clears the flag. Both are the existing Review actions, so they log to the Lot Change Log and bypass the BC lock as before.
+- Opens on **My lots**: flagged lots whose \`createdByName\` equals the signed-in name. **All lots** shows everyone's. Matching is by NAME because a lot stores no creator id, so a renamed user's older lots stop counting as theirs, and imported lots belong to whoever ran the import.
+- Back, Next and the My/All switch are disabled while the text box is open, so one lot's text can't be saved onto another.
+- The tablet Guide (\`cataloguing-guide.tsx\`) describes this screen; keep it in step.`,
+  },
 ]
 
 export default async function MemoryPage() {
