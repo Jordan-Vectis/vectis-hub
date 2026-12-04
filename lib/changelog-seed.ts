@@ -19,6 +19,7 @@
 export type SeedCommit = { sha: string; author: string; date: string; subject: string }
 
 export const CHANGELOG_SEED: SeedCommit[] = [
+  {"sha":"4fe44951eff77efc10f17b0c46aca99ef7565060","author":"jack-vectis","date":"2026-11-24T12:32:30Z","subject":"photo pull listed sales"},
   {"sha":"78594ab560c380053a17947e7625e7584fc20959","author":"jack-vectis","date":"2026-11-24T12:05:44Z","subject":"bc photos and collections"},
   {"sha":"5ce5ac9bc07b646fa41b4e6903c0122ecabbcb1b","author":"jack-vectis","date":"2026-11-18T09:41:12Z","subject":"Push to BC: update lots already in BC and choose the sale"},
   {"sha":"f996a3223a18da913329f4905331663e70a8df20","author":"jack-vectis","date":"2026-11-13T12:10:09Z","subject":"refund fix"},

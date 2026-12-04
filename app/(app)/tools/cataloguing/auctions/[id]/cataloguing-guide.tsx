@@ -8,7 +8,7 @@ import { useState } from "react"
 //
 // ⚠ This describes REAL behaviour — required fields, what each warning means,
 // what Save does. If you change lot-wizard-tab.tsx, photo-only-tab.tsx,
-// review-tab.tsx or the Lots list in tablet-tabs.tsx, update this too: a guide
+// tablet-review.tsx or the Lots list in tablet-tabs.tsx, update this too: a guide
 // that is quietly wrong is worse than no guide.
 //
 // Tone: plain and simple, never condescending — the cataloguers read this.
@@ -349,29 +349,36 @@ export default function CataloguingGuideButton({
                 <div className="space-y-4">
                   <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
                     <span className="text-lg mr-1">🔍</span>
-                    A checking screen — it hunts out lots that look like they need another look, so
-                    problems get caught before the sale goes out.
+                    A checking screen. It shows the lots the AI has flagged, one at a time, so you
+                    can decide what to do with each before the sale goes out.
                   </p>
 
                   <div className="space-y-2.5 text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
-                    <p>A lot gets picked out when:</p>
+                    <p>
+                      It opens on <strong className="text-gray-900 dark:text-white">My lots</strong>: the flagged
+                      lots you catalogued. <strong className="text-gray-900 dark:text-white">All lots</strong> shows
+                      everyone&apos;s. <strong className="text-gray-900 dark:text-white">Back</strong> and{" "}
+                      <strong className="text-gray-900 dark:text-white">Next</strong> move between them.
+                    </p>
+                    <p>For each lot you see:</p>
                     <ul className="list-disc pl-5 space-y-1 text-gray-600 dark:text-gray-400">
-                      <li>it has <strong className="text-gray-900 dark:text-white">no description</strong> or{" "}
-                        <strong className="text-gray-900 dark:text-white">no photos</strong>;</li>
-                      <li>something in the <strong className="text-gray-900 dark:text-white">key points didn&apos;t make it
-                        into the description</strong> — the wording is highlighted so you can see what&apos;s
-                        missing;</li>
-                      <li>somebody has <strong className="text-gray-900 dark:text-white">flagged it</strong>.</li>
+                      <li>its <strong className="text-gray-900 dark:text-white">photo</strong>: tap it to see every
+                        photo and zoom in;</li>
+                      <li><strong className="text-gray-900 dark:text-white">what the AI flagged</strong>, in the orange
+                        box;</li>
+                      <li>the <strong className="text-gray-900 dark:text-white">key points</strong> that were typed, and
+                        the <strong className="text-gray-900 dark:text-white">description</strong>.</li>
                     </ul>
                     <p className="pt-1">
-                      ✏️ Fix the wording right there and press{" "}
-                      <strong className="text-gray-900 dark:text-white">Save description</strong>.
+                      ✏️ <strong className="text-gray-900 dark:text-white">Edit the description</strong> lets you fix the
+                      wording. Press <strong className="text-gray-900 dark:text-white">Save</strong> and the flag is
+                      cleared.
                     </p>
                     <p>
-                      🚩 <strong className="text-gray-900 dark:text-white">Flag an error</strong>{" "}
-                      leaves a note on a lot for someone else to pick up. The filters at the top show only flagged lots, or only one
-                      cataloguer&apos;s.
+                      <strong className="text-gray-900 dark:text-white">Ignore this flag</strong> clears the flag and
+                      leaves the description as it is. Use it when the AI was wrong.
                     </p>
+                    <p>Either way the lot leaves the list and the next one appears.</p>
                   </div>
 
                 </div>

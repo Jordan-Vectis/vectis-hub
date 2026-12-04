@@ -16,7 +16,7 @@ import { useCategoryMap } from "@/lib/use-category-map"
 import { parseCondition, buildCondition, type BoxPrefixMode } from "@/lib/condition"
 import { useConditionWordings } from "@/lib/use-condition-wordings"
 import PhotoOnlyTab from "../../../auctions/[id]/photo-only-tab"
-import ReviewTab from "../../../auctions/[id]/review-tab"
+import TabletReview from "./tablet-review"
 import AnnouncementBanner from "@/components/announcement-banner"
 import ThemeToggle from "@/components/theme-toggle"
 import { identityWarning } from "@/lib/lot-identity"
@@ -236,7 +236,7 @@ export default function TabletTabs({ auction, lots, userRole, userId, userName, 
           <div className="p-4">
             {/* Follows the light/dark switch like the rest of this screen — it was forced "dark"
                 while this screen was dark-only, so it didn't clash. */}
-            <ReviewTab auctionId={auction.id} />
+            <TabletReview auctionId={auction.id} userName={userName ?? ""} />
           </div>
         )}
       </div>
