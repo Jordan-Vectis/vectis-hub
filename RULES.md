@@ -1970,6 +1970,25 @@ the same way, never as an export of an actions file.
       ⚠ At save most lots have key points and no description yet (the AI writes it later), and a line BC
       already has is never changed by `sendLot`, so a description or estimate added after the save does NOT
       reach BC this way.
+    - **Closing the last tote from the Add Lot wizard — a STAGING TEST (2026-12-08).** When a cataloguer
+      starts a different tote, the wizard asks "Close tote T…?" about the one they have left (the locked
+      tote, or on a fresh page the one remembered from last time). Yes ticks **Catalogued** on that tote in
+      BC; No or tapping outside leaves it open. It asks only when the TOTE changes, never for a new vendor
+      or receipt on the same tote. Code: `closeToteInBc` (lib/goods-in/bc-sandbox.ts), `bcToteCloseAvailable`
+      / `bcCloseTote` (lib/actions/goods-in-bc-sandbox.ts), the pop-up in `lot-wizard-tab.tsx`.
+      - BC's tick is `EVA_TOT_Catalogued` on the receipt-tote row (table 76800). It is written through
+        `api/vectis/whse/v2.0/receiptTotes` (page 58000), the page Goods In already links totes with. The
+        `eva/tot` page the Hub syncs from is read-only. BC's own OnValidate fills in Catalogued At and
+        Catalogued By, as whoever's sign-in sent it, so it uses the cataloguer's OWN BC sign-in.
+      - Like BC's own auction card ("Is previous tote empty?"), every row BC still has open for that tote
+        is ticked, and a tote already ticked is left alone. The row's address is read from the page's
+        `$metadata`, not assumed.
+      - A ticked tote drops out of BC's open totes (`Receipt_Totes_Excel`, the Hub's Active Totes), and
+        new receipt lines put in it stop taking its reserve. That is what "finished" means, so the pop-up
+        asks rather than ticking by itself.
+      - ⚠ **It never writes to LIVE BC.** On the production Hub (`bcWriteIsLive`) `bcToteCloseAvailable`
+        returns null and the wizard never asks. Taking it live is a decision of its own, and must follow
+        the live-write rules above.
     - ⚠⚠ **A lot sent to LIVE BC never goes on the overnight sheet as well** (2026-11-16). The Hub's BC
       copy (`WarehouseItem`) doesn't have it until the next data sync, so the sheet would import it a
       SECOND time. Every live lot send — receipt, sale or End of Day — that leaves the lot's line in BC

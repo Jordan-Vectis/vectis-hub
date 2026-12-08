@@ -6,12 +6,13 @@ import { getEffectiveSession } from "@/lib/impersonation"
 import { getBCToken } from "@/lib/bc"
 import { isFromBc } from "@/lib/goods-in/source"
 import {
-  bcLiveRefusal, bcReceiptLinesUrl, bcSandboxConfigured, bcSandboxEnvironment, bcSandboxOffReason, bcWriteIsLive, lotPreview, readSentLines,
+  bcLiveRefusal, bcReceiptLinesUrl, bcSandboxConfigured, bcSandboxEnvironment, bcSandboxOffReason, bcWriteIsLive, closeToteInBc, lotPreview, readSentLines,
   receiptInBc, sendContainer, sendLot, sendReceiptHeader,
   type BcStep, type LotForBc, type LotPreview,
 } from "@/lib/goods-in/bc-sandbox"
 import { buildLotEventRow, writeLotEventsChecked } from "@/lib/lot-log"
 import type { Result } from "@/lib/actions/goods-in"
+import { hasAppAccess } from "@/lib/apps"
 
 // Goods In → a receipt → "Send to Business Central". The rules are in lib/goods-in/bc-sandbox.ts.
 //
@@ -877,6 +878,55 @@ export async function bcAutoSendLot(lotId: string): Promise<Result<BcAutoSend | 
       : [receipt, ...await sendLot(token, environment, receiptId, { ...lotForBc(lot), saleCode: AUTO_SEND_SALE })]
     console.log(`[goods-in bc-auto] ${session.user.name ?? "?"} → ${environment}: ${steps.map(s => `${s.what} ${s.outcome}`).join("; ")}`)
     return { ok: true, data: { environment, receiptId, saleCode: AUTO_SEND_SALE, steps } }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+// Closing the last tote from the Add Lot wizard. When a cataloguer moves on to a different tote, the wizard
+// asks whether the one they have left is finished, and a yes ticks it as catalogued in BC. Like the X999 send
+// it is a staging test for now: it never writes to live BC, and on the production Hub the wizard doesn't ask.
+// It uses the cataloguer's own BC sign-in, so BC records them as the one who catalogued the tote.
+
+export type BcToteClose = { environment: string; tote: string; steps: BcStep[] }
+
+const TOTE_NO = /^[PT]\d{6}$/
+
+/** Whether the wizard asks to close the last tote here (set up on this server, and not live BC). */
+export async function bcToteCloseAvailable(): Promise<{ environment: string } | null> {
+  try {
+    const environment = bcSandboxEnvironment()
+    if (!environment || !process.env.BC_TENANT_ID || bcWriteIsLive()) return null
+    if (!(await getEffectiveSession())) return null
+    return { environment }
+  } catch {
+    return null
+  }
+}
+
+/** Ticks the tote as catalogued in BC. `data: null` = not set up here (or live), so nothing was done. */
+export async function bcCloseTote(toteNo: string): Promise<Result<BcToteClose | null>> {
+  try {
+    const environment = bcSandboxEnvironment()
+    if (!environment || !process.env.BC_TENANT_ID || bcWriteIsLive()) return { ok: true, data: null }
+
+    const session = await getEffectiveSession()
+    if (!session) return { ok: false, error: "you're not signed in to the Hub." }
+    if (session.isImpersonating) return { ok: false, error: "you're viewing as someone else, and this writes to Business Central as you." }
+
+    const me = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, allowedApps: true } })
+    const cataloguer = !!me && (me.role === "CATALOGUER" || hasAppAccess(me.role, me.allowedApps ?? [], "CATALOGUING"))
+    if (!cataloguer) return { ok: false, error: "only people who catalogue can close a tote." }
+
+    const tote = typeof toteNo === "string" ? toteNo.trim().toUpperCase() : ""
+    if (!TOTE_NO.test(tote)) return { ok: false, error: `"${String(toteNo).slice(0, 20)}" isn't a tote or pallet number.` }
+
+    const token = await getBCToken()
+    if (!token) return { ok: false, error: NO_BC_SIGN_IN }
+
+    const steps = await closeToteInBc(token, environment, tote)
+    console.log(`[goods-in bc-tote-close] ${session.user.name ?? "?"} → ${environment}: ${steps.map(s => `${s.what} ${s.outcome}`).join("; ")}`)
+    return { ok: true, data: { environment, tote, steps } }
   } catch (e) {
     return fail(e)
   }

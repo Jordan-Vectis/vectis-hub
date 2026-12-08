@@ -14,7 +14,7 @@ import { useConditionWordings } from "@/lib/use-condition-wordings"
 import { identityWarning, checkIdentityTrio } from "@/lib/lot-identity"
 import { describeActionError } from "@/lib/action-error"
 import { isDbReadOnlyBlock, DB_READ_ONLY_MESSAGE } from "@/lib/db-readonly"
-import { bcAutoSendAvailable, bcAutoSendLot } from "@/lib/actions/goods-in-bc-sandbox"
+import { bcAutoSendAvailable, bcAutoSendLot, bcCloseTote, bcToteCloseAvailable } from "@/lib/actions/goods-in-bc-sandbox"
 import { lotOutcome } from "../../../warehouse/_components/bc-lot-parts"
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
@@ -396,6 +396,18 @@ type DupeHit = {
 
 /** One saved lot's trip to BC (the X999 staging test), as the wizard lists it. */
 type BcAutoRow = { key: string; barcode: string; tone: "busy" | "good" | "warn" | "bad" | "signIn"; text: string }
+
+// The tote a cataloguer has just moved away from, while the wizard asks whether it can be closed in BC.
+type CloseTote = {
+  tote: string
+  receipt: string
+  vendor: string
+  vendorName: string
+  nextTote: string
+  state: "ask" | "busy" | "done"
+  lines: { tone: BcAutoRow["tone"]; text: string }[]
+}
+
 const BC_TONE: Record<BcAutoRow["tone"], string> = {
   busy:   "text-gray-600 dark:text-gray-300",
   good:   "text-green-700 dark:text-green-400",
@@ -973,6 +985,42 @@ export default function LotWizardTab({
     }).catch(e => put({ tone: "bad", text: `not sent — ${describeActionError(e).message}` }))
   }
 
+  // Starting a different tote asks whether the last one is finished, and a yes ticks it as catalogued in BC.
+  // Only where bcToteCloseAvailable says it is set up, which is never live BC for now. The last tote is the
+  // locked one, or on a fresh page the one remembered from last time.
+  const [toteCloseEnv, setToteCloseEnv] = useState<string | null>(null)
+  const [closeTote, setCloseTote] = useState<CloseTote | null>(null)
+  const rememberedBatch = useRef<{ tote: string; vendor: string; receipt: string; vendorName: string } | null>(null)
+  useEffect(() => {
+    let live = true
+    bcToteCloseAvailable().then(a => { if (live) setToteCloseEnv(a?.environment ?? null) }).catch(() => { /* not set up, so it never asks */ })
+    return () => { live = false }
+  }, [])
+
+  function closeLastTote() {
+    if (!closeTote || closeTote.state !== "ask") return
+    const tote = closeTote.tote
+    const finish = (lines: CloseTote["lines"]) =>
+      setCloseTote(c => c && c.tote === tote ? { ...c, state: "done", lines } : c)
+
+    setCloseTote({ ...closeTote, state: "busy" })
+    bcCloseTote(tote).then(res => {
+      if (!res.ok) {
+        finish([res.error === "NO_BC_SIGN_IN"
+          ? { tone: "signIn", text: "Not closed: the Hub doesn't have a Business Central sign-in for you." }
+          : { tone: "bad", text: `Not closed: ${res.error}` }])
+        return
+      }
+      if (!res.data) {
+        finish([{ tone: "bad", text: "Not closed: sending to Business Central has been switched off on this server." }])
+        return
+      }
+      finish(res.data.steps.map(s => s.outcome === "failed"
+        ? { tone: "bad" as const, text: `${s.what}: not closed. ${s.detail}` }
+        : { tone: "good" as const, text: `${s.what}: ${s.detail}` }))
+    }).catch(e => finish([{ tone: "bad", text: `Not closed: ${describeActionError(e).message}` }]))
+  }
+
   // ⚠ These are remembered on the USER, not the sale, so they follow the person to a different
   // sale and a different iPad. Restoring them silently is how a batch gets catalogued under
   // yesterday's customer, so the banner says plainly that they were carried over until a tote is
@@ -985,6 +1033,7 @@ export default function LotWizardTab({
       setTote(t => t || f.tote)
       setReceipt(r => r || f.receipt)
       if (f.tote) {
+        rememberedBatch.current = { tote: f.tote, vendor: f.vendor, receipt: f.receipt, vendorName: "" }
         setRestoredFromLast(filled || !!f.tote)
         lookupVendorFromBC({ tote: f.tote, hintOnly: true })   // labels + freshness only; never writes over the boxes
       }
@@ -1266,12 +1315,23 @@ export default function LotWizardTab({
     // Remembered NOW, not only after the first save (2026-10-23): Peter Morris started tote
     // P006930, the wizard restarted before his first save, and it brought back yesterday's
     // T027782 — five lots went in under the wrong vendor. A restart now restores the tote in hand.
+    const previous = locked ?? rememberedBatch.current
+    rememberedBatch.current = null
+
     rememberBatch(next)
     setLocked(next)
     setChangeConfirm(null)
     setStep1LengthWarning(false)
     setValidErr("")
     setStep(2)
+
+    const lastTote = previous?.tote.trim().toUpperCase() ?? ""
+    if (toteCloseEnv && lastTote && lastTote !== next.tote.trim().toUpperCase()) {
+      setCloseTote({
+        tote: lastTote, receipt: previous?.receipt ?? "", vendor: previous?.vendor ?? "", vendorName: previous?.vendorName ?? "",
+        nextTote: next.tote, state: "ask", lines: [],
+      })
+    }
   }
   // After validation + the 7-char gate: if this switches away from an already-locked
   // vendor, ask "are you sure?" first; otherwise commit straight away.
@@ -1951,6 +2011,77 @@ export default function LotWizardTab({
                 className="px-4 py-2 text-sm font-semibold rounded-lg border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-400">Cancel</button>
               <button type="button" onClick={() => commitStart(changeConfirm)}
                 className="px-4 py-2 text-sm font-semibold rounded-lg" style={{ background: CAT_ACCENT, color: "#1C1C1E" }}>Yes, change vendor</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Moved on to a different tote: close the last one? Yes ticks it as catalogued in Business Central. */}
+      {closeTote && (
+        <div className="fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-4"
+          onClick={() => { if (closeTote.state !== "busy") setCloseTote(null) }}>
+          <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl border border-gray-200 dark:border-gray-800 w-full max-w-sm p-5" onClick={e => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-gray-900 dark:text-white mb-1">Close tote {closeTote.tote}?</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+              You&apos;ve moved on to tote {closeTote.nextTote}. If tote {closeTote.tote} is finished, closing it
+              marks it as catalogued in Business Central.
+            </p>
+            <div className="rounded-xl bg-gray-100 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 px-4 py-3 text-sm space-y-1 mb-3">
+              <div><span className="text-gray-500">Tote </span><span className="font-mono font-semibold text-gray-800 dark:text-gray-100">{closeTote.tote}</span></div>
+              <div><span className="text-gray-500">Receipt </span><span className="font-mono text-gray-800 dark:text-gray-100">{closeTote.receipt || "not known"}</span></div>
+              <div><span className="text-gray-500">Customer </span><span className="text-gray-800 dark:text-gray-100">{closeTote.vendorName || closeTote.vendor || "not known"}</span></div>
+            </div>
+
+            {closeTote.state === "ask" && (
+              <p className="text-xs text-gray-500 mb-4">
+                It is ticked in Business Central (<span className="font-mono">{toteCloseEnv}</span>) as you.
+              </p>
+            )}
+            {closeTote.state === "busy" && (
+              <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">Closing tote {closeTote.tote} in Business Central…</p>
+            )}
+            {closeTote.state === "done" && (
+              <ul className="space-y-1.5 mb-4">
+                {closeTote.lines.map((l, i) => (
+                  <li key={i} className={`text-sm ${BC_TONE[l.tone]}`}>
+                    {l.text}
+                    {l.tone === "signIn" && (
+                      <>
+                        {" "}
+                        <a className="font-medium underline text-indigo-700 dark:text-indigo-300 inline-flex items-center min-h-11"
+                          href={`/api/bc/auth?return=${encodeURIComponent(typeof window !== "undefined" ? window.location.pathname : "/")}`}>
+                          Sign in to Business Central
+                        </a>
+                        {" "}so the Hub can close totes for you, and tick tote {closeTote.tote} in Business Central yourself this time.
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex gap-2 justify-end">
+              {closeTote.state === "ask" && (
+                <>
+                  <button type="button" onClick={() => setCloseTote(null)}
+                    style={{ touchAction: tablet ? "manipulation" : undefined, minHeight: tablet ? 44 : undefined }}
+                    className={`font-semibold rounded-lg border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-400 ${tablet ? "px-5 py-3 text-base" : "px-4 py-2 text-sm"}`}>
+                    No, leave it open
+                  </button>
+                  <button type="button" onClick={closeLastTote}
+                    style={{ background: CAT_ACCENT, color: "#1C1C1E", touchAction: tablet ? "manipulation" : undefined, minHeight: tablet ? 44 : undefined }}
+                    className={`font-semibold rounded-lg ${tablet ? "px-5 py-3 text-base" : "px-4 py-2 text-sm"}`}>
+                    Yes, close {closeTote.tote}
+                  </button>
+                </>
+              )}
+              {closeTote.state === "done" && (
+                <button type="button" onClick={() => setCloseTote(null)}
+                  style={{ background: CAT_ACCENT, color: "#1C1C1E", touchAction: tablet ? "manipulation" : undefined, minHeight: tablet ? 44 : undefined }}
+                  className={`font-semibold rounded-lg ${tablet ? "px-5 py-3 text-base" : "px-4 py-2 text-sm"}`}>
+                  OK
+                </button>
+              )}
             </div>
           </div>
         </div>

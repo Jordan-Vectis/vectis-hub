@@ -810,3 +810,103 @@ export async function sendLot(
   }
   return steps
 }
+
+// Closing a tote when the cataloguer has finished with it: BC's Catalogued tick on the receipt-tote row
+// (table 76800). Vectis's own receipt totes page is the one that can write it; the eva/tot page the Hub
+// syncs from is read-only. BC fills in Catalogued At and Catalogued By itself, as whoever's sign-in sends it.
+
+type KeyField = { name: string; type: string }
+
+const toteKeys = new Map<string, KeyField[]>()
+
+/** How BC addresses one row on the receipt totes page, read from the page's own $metadata. */
+async function receiptToteKey(token: string, environment: string): Promise<KeyField[]> {
+  const root = rootFor(VECTIS_WHSE, environment)
+  const known = toteKeys.get(root)
+  if (known) return known
+
+  let res: Response
+  try {
+    res = await fetch(`${root}$metadata`, {
+      headers: { Accept: "application/xml", Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch {
+    throw new BcCallError("Couldn't reach Business Central.")
+  }
+  const xml = await res.text()
+  if (!res.ok) throw new BcCallError(bcMessage(res.status, xml))
+
+  const entity = xml.match(/<EntityType Name="receiptTote"[^>]*>([\s\S]*?)<\/EntityType>/)?.[1] ?? ""
+  const names = [...(entity.match(/<Key>([\s\S]*?)<\/Key>/)?.[1] ?? "").matchAll(/<PropertyRef Name="([^"]+)"/g)].map(m => m[1])
+  const fields = names.map(name => ({
+    name,
+    type: entity.match(new RegExp(`<Property Name="${name}" Type="([^"]+)"`))?.[1] ?? "Edm.String",
+  }))
+  if (!fields.length) throw new BcCallError("Couldn't read how Business Central addresses a receipt tote.")
+
+  toteKeys.set(root, fields)
+  return fields
+}
+
+function keySegment(row: Json, fields: KeyField[]): string {
+  const value = (f: KeyField) => {
+    const v = String(row[f.name] ?? "")
+    return f.type === "Edm.String" ? quote(v) : v
+  }
+  return fields.length === 1 ? value(fields[0]) : fields.map(f => `${f.name}=${value(f)}`).join(",")
+}
+
+/**
+ * Ticks Catalogued on every receipt BC still has this tote open on, the same as BC's own auction card does
+ * when it asks "Is previous tote empty?". Looks first, so a tote already ticked is left alone.
+ */
+export async function closeToteInBc(token: string, environment: string, toteNo: string): Promise<BcStep[]> {
+  const tote = toteNo.trim().toUpperCase()
+  const what = `Tote ${tote}`
+
+  let whse: string
+  let open: Json[]
+  try {
+    whse = await companyRoot(token, VECTIS_WHSE, environment)
+    const filter = `evaTOTToteNo eq ${quote(tote)} and evaTOTCatalogued eq false`
+    const json = await call(token, "GET", `${whse}receiptTotes?$filter=${encodeURIComponent(filter)}`)
+    open = (json.value as Json[] | undefined) ?? []
+  } catch (e) {
+    return [await failedWithRoute(token, environment, VECTIS_WHSE, "receiptTotes", what, e)]
+  }
+
+  if (!open.length) {
+    try {
+      const any = await findFirst(token, whse, "receiptTotes", `evaTOTToteNo eq ${quote(tote)}`)
+      return [{
+        what,
+        outcome: "there",
+        detail: any ? "BC already has it ticked as catalogued, so nothing was changed." : "BC has no receipt with this tote on it, so nothing was changed.",
+      }]
+    } catch (e) {
+      return [failed(what, e)]
+    }
+  }
+
+  let key: KeyField[]
+  try {
+    key = await receiptToteKey(token, environment)
+  } catch (e) {
+    return [failed(what, e)]
+  }
+
+  const steps: BcStep[] = []
+  for (const row of open) {
+    const onReceipt = `${what} on ${String(row.evaTOTReceiptNo ?? "?")}`
+    try {
+      const etag = typeof row["@odata.etag"] === "string" ? row["@odata.etag"] : "*"
+      const after = await call(token, "PATCH", `${whse}receiptTotes(${keySegment(row, key)})`, { evaTOTCatalogued: true }, { "If-Match": etag })
+      const by = String(after.evaTOTCataloguedBy ?? "").trim()
+      steps.push({ what: onReceipt, outcome: "made", detail: by ? `Ticked as catalogued (BC has it catalogued by ${by}).` : "Ticked as catalogued." })
+    } catch (e) {
+      steps.push(failed(onReceipt, e))
+    }
+  }
+  return steps
+}
