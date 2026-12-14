@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   PO_STATUS_LABEL, OPEN_PO_STATUSES, VAT_RATES, VAT_RATE_LABEL, prRef, poRef, sumLines, money, parsePence, limitLabel,
-  actionsFor, limitCovers, type PoStatus, type PoAction, type PoActor,
+  actionsFor, type PoStatus, type PoAction, type PoActor,
 } from "@/lib/purchase-orders-shared"
 
 const box   = "rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900"
@@ -69,15 +69,10 @@ function StatusPill({ status }: { status: PoStatus }) {
 const sentBack = (r: Item) => r.status === "DRAFT" && !!r.decidedAt
 
 const FILTERS = [
-  { key: "waiting",  label: "Waiting for my approval" },
-  { key: "mine",     label: "My requests" },
-  { key: "open",     label: "Open" },
-  { key: "pending",  label: "Waiting for approval" },
-  { key: "approved", label: "Approved, not ordered" },
-  { key: "ordered",  label: "Ordered" },
-  { key: "received", label: "Received" },
-  { key: "closed",   label: "Rejected or cancelled" },
-  { key: "all",      label: "All" },
+  { key: "waiting", label: "To approve" },
+  { key: "mine",    label: "Mine" },
+  { key: "open",    label: "Open" },
+  { key: "done",    label: "Done" },
 ] as const
 type FilterKey = typeof FILTERS[number]["key"]
 
@@ -126,16 +121,14 @@ export default function PurchaseOrdersClient({ initialId, initialFilter }: { ini
 
   const counts = useMemo(() => ({
     waiting:  requests.filter(r => actionsFor(r, me).has("approve")).length,
-    pending:  requests.filter(r => r.status === "PENDING").length,
-    approved: requests.filter(r => r.status === "APPROVED").length,
-    ordered:  requests.filter(r => r.status === "ORDERED").length,
     sentBack: requests.filter(r => sentBack(r) && r.requestedById === me.userId).length,
-    drafts:   requests.filter(r => r.status === "DRAFT" && r.requestedById === me.userId).length,
   }), [requests, me])
 
   // Approvers land on what's waiting for them; everyone else on what's open.
   const active: FilterKey = filter ?? (counts.waiting ? "waiting" : "open")
   const filters = FILTERS.filter(f => f.key !== "waiting" || me.isApprover)
+  const chipLabel = (k: FilterKey, l: string) =>
+    k === "waiting" ? `${l} (${counts.waiting})` : k === "mine" && counts.sentBack ? `${l} · ${counts.sentBack} sent back` : l
 
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -144,11 +137,7 @@ export default function PurchaseOrdersClient({ initialId, initialFilter }: { ini
       if (active === "mine" && r.requestedById !== me.userId) return false
       if (active === "open" && !OPEN_PO_STATUSES.includes(r.status)) return false
       if (active === "open" && r.status === "DRAFT" && r.requestedById !== me.userId && !sentBack(r)) return false
-      if (active === "pending" && r.status !== "PENDING") return false
-      if (active === "approved" && r.status !== "APPROVED") return false
-      if (active === "ordered" && r.status !== "ORDERED") return false
-      if (active === "received" && r.status !== "RECEIVED") return false
-      if (active === "closed" && r.status !== "REJECTED" && r.status !== "CANCELLED") return false
+      if (active === "done" && OPEN_PO_STATUSES.includes(r.status)) return false
       if (!words.length) return true
       const hay = [prRef(r.ref), poRef(r.poNumber), r.title, r.supplierName, r.department, r.requestedByName, r.decidedByName ?? ""].join(" ").toLowerCase()
       return words.every(w => hay.includes(w))
@@ -166,10 +155,10 @@ export default function PurchaseOrdersClient({ initialId, initialFilter }: { ini
           A database update is waiting. The purchase order tables aren&apos;t there yet: an admin presses <strong>Run Migrations</strong> on the Admin page, then reload.
         </div>
       )}
-      {!loading && !needsMigration && usableApprovers.length === 0 && (
+      {!loading && !needsMigration && usableApprovers.length === 0 && me.isAdmin && !showApprovers && (
         <div className="rounded-lg border border-amber-500 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
-          <span className="flex-1 min-w-48">Nobody can approve requests yet. {me.isAdmin ? "Add the approvers and their limits under ⚙ Approvers." : "An admin needs to add the approvers."} Requests can still be made and sent, and will wait.</span>
-          {me.isAdmin && <button className={btn} onClick={() => setShowApprovers(true)}>⚙ Approvers</button>}
+          <span className="flex-1 min-w-48">Nobody can approve requests yet.</span>
+          <button className={btn} onClick={() => setShowApprovers(true)}>Add approvers</button>
         </div>
       )}
       {error && (
@@ -185,15 +174,6 @@ export default function PurchaseOrdersClient({ initialId, initialFilter }: { ini
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-        {me.isApprover && <Stat n={counts.waiting} label="Waiting for your approval" tone={counts.waiting ? "text-amber-600 dark:text-amber-400" : ""} onClick={() => setFilter("waiting")} />}
-        <Stat n={counts.pending} label="Waiting for approval" onClick={() => setFilter("pending")} />
-        <Stat n={counts.approved} label="Approved, not ordered yet" tone={counts.approved ? "text-green-700 dark:text-green-400" : ""} onClick={() => setFilter("approved")} />
-        <Stat n={counts.ordered} label="Ordered, not received yet" onClick={() => setFilter("ordered")} />
-        <Stat n={counts.drafts} label="Your drafts" onClick={() => setFilter("mine")} />
-        <Stat n={counts.sentBack} label="Sent back to you for changes" tone={counts.sentBack ? "text-red-600 dark:text-red-400" : ""} onClick={() => setFilter("mine")} />
-      </div>
-
       {showApprovers && <ApproversPanel me={me} onClose={() => setShowApprovers(false)} onChanged={load} onError={setError} />}
 
       <div className={split ? "grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start" : ""}>
@@ -204,24 +184,23 @@ export default function PurchaseOrdersClient({ initialId, initialFilter }: { ini
                 className={`min-h-11 px-3 text-sm rounded-lg border transition-colors ${active === f.key
                   ? "border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300"
                   : "border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"}`}>
-                {f.label}{f.key === "waiting" ? ` (${counts.waiting})` : ""}
+                {chipLabel(f.key, f.label)}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <input value={q} onChange={e => setQ(e.target.value)} className={`${input} flex-1 min-w-48`} placeholder="Search PR or PO number, what it's for, supplier, who asked…" />
-            <button className={btn} onClick={() => setShowApprovers(s => !s)}>⚙ Approvers</button>
+            <input value={q} onChange={e => setQ(e.target.value)} className={`${input} flex-1 min-w-48`} placeholder="Search" />
+            {me.isAdmin && <button className={btn} onClick={() => setShowApprovers(s => !s)}>Approvers</button>}
             <button className={btnGo} onClick={() => { if (!leaveOk()) return; setDirty(false); setOpenId(""); setCreating(true) }}>+ New request</button>
           </div>
 
           {loading ? <p className={`text-sm ${muted}`}>Loading…</p>
             : shown.length === 0 ? (
               <p className={`text-sm ${muted} ${box} px-4 py-6 text-center`}>
-                {requests.length === 0 ? "No purchase requests yet. Press + New request to make the first." : `Nothing under “${FILTERS.find(f => f.key === active)?.label}”${q ? " matching that search" : ""}.`}
+                {requests.length === 0 ? "No requests yet." : q ? "Nothing matches that search." : "Nothing here."}
               </p>
             ) : (
               <div className="space-y-2">
-                <p className={`text-xs ${muted}`}>{shown.length} request{shown.length === 1 ? "" : "s"}, {money(shown.reduce((s, r) => s + r.totalPence, 0))} in all</p>
                 {shown.map(r => <Row key={r.id} r={r} me={me} active={r.id === openId} onOpen={() => open(r.id)} />)}
               </div>
             )}
@@ -246,38 +225,24 @@ export default function PurchaseOrdersClient({ initialId, initialFilter }: { ini
   )
 }
 
-function Stat({ n, label: l, tone, onClick }: { n: number; label: string; tone?: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className={`${box} px-3 py-2.5 text-left hover:border-teal-500 transition-colors`}>
-      <span className={`block text-2xl font-bold ${tone || "text-gray-900 dark:text-white"}`}>{n}</span>
-      <span className={`block text-xs ${muted}`}>{l}</span>
-    </button>
-  )
-}
-
 function Row({ r, me, active, onOpen }: { r: Item; me: Me; active: boolean; onOpen: () => void }) {
   const can = actionsFor(r, me)
-  const overLimit = r.status === "PENDING" && me.isApprover && r.requestedById !== me.userId && !limitCovers(me.limitPence, r.totalPence)
+  const pill = can.has("approve")
+    ? <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">Needs your approval</span>
+    : sentBack(r)
+      ? <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300">Sent back</span>
+      : <StatusPill status={r.status} />
 
   return (
     <button onClick={onOpen} className={`w-full text-left ${box} px-4 py-3 transition-colors hover:border-teal-500 ${active ? "border-teal-500 ring-1 ring-teal-500" : ""}`}>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-mono text-xs text-gray-500 dark:text-gray-400">{refs(r)}</span>
-        <StatusPill status={r.status} />
-        {sentBack(r) && <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300">Sent back for changes</span>}
-        {can.has("approve") && <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">Waiting for you</span>}
+        <span className="font-semibold text-gray-900 dark:text-white">{r.title || <span className={muted}>Untitled</span>}</span>
+        {pill}
         <span className="ml-auto font-semibold text-gray-900 dark:text-white">{money(r.totalPence)}</span>
       </span>
-      <span className="mt-1 block font-semibold text-gray-900 dark:text-white">{r.title || <span className={muted}>Nothing said about what it&apos;s for yet</span>}</span>
-      <span className={`mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs ${muted}`}>
-        <span>🏪 {r.supplierName || "no supplier"}</span>
-        <span>🙋 {r.requestedById === me.userId ? "You" : r.requestedByName || "—"}</span>
-        {r.department && <span>🏷 {r.department}</span>}
-        {r.neededBy && <span>📅 needed by {dayLabel(r.neededBy)}</span>}
-        {r.fileKeys.length > 0 && <span>📎 {r.fileKeys.length}</span>}
-        {r.decidedByName && r.status !== "DRAFT" && r.status !== "PENDING" && <span>{r.status === "REJECTED" ? "✗" : "✓"} {r.decidedByName}</span>}
+      <span className={`mt-1 block text-xs ${muted}`}>
+        {refs(r)} · {r.supplierName || "no supplier"} · {r.requestedById === me.userId ? "you" : r.requestedByName || "—"}
       </span>
-      {overLimit && <span className="mt-1 block text-xs text-amber-600 dark:text-amber-400">Over your approval limit — it needs an approver with a higher limit</span>}
     </button>
   )
 }
@@ -328,12 +293,9 @@ function NewRequest({ departments, suppliers, onCancel, onCreated, onError, onDi
   return (
     <div className={`${box} p-4 space-y-4`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">New purchase request</h2>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">New request</h2>
         <button className={btn} onClick={onCancel}>Cancel</button>
       </div>
-      <p className={`text-sm ${muted}`}>
-        Save it as a draft to finish later, or send it for approval now. It needs what it&apos;s for, the supplier and at least one priced line before it can go.
-      </p>
       <RequestForm f={f} setF={setF} departments={departments} suppliers={suppliers} />
       <div className="flex flex-wrap justify-end gap-2">
         <button className={btn} onClick={() => save(false)} disabled={busy}>{busy ? "Saving…" : "Save as draft"}</button>
@@ -347,43 +309,29 @@ function RequestForm({ f, setF, departments, suppliers }: { f: Form; setF: (fn: 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(x => ({ ...x, [k]: v }))
   const setLine = (i: number, patch: Partial<Form["lines"][number]>) => setF(x => ({ ...x, lines: x.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }))
   const sums = sumLines(f.lines.map(l => ({ description: l.description, qty: Number(l.qty) || 0, unitPence: parsePence(l.price) ?? 0, vatRate: l.vatRate })), f.pricesIncVat)
+  const hasExtras = [f.department, f.neededBy, f.supplierContact, f.supplierEmail, f.supplierPhone, f.supplierAddress, f.quoteRef, f.deliverTo, f.nominalCode].some(v => v.trim())
+  const [more, setMore] = useState(hasExtras)
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2">
-        <F label="What it's for" v={f.title} on={v => set("title", v)} placeholder="e.g. Two new label printers for Goods In" />
-        <F label="Department" v={f.department} on={v => set("department", v)} list="po-departments" placeholder="e.g. Warehouse" />
-        <F label="Needed by" v={f.neededBy} on={v => set("neededBy", v)} type="date" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <F label="What it's for" v={f.title} on={v => set("title", v)} placeholder="e.g. Two label printers for Goods In" />
+        <F label="Supplier" v={f.supplierName} on={v => set("supplierName", v)} list="po-suppliers" />
       </div>
-      <datalist id="po-departments">{departments.map(d => <option key={d} value={d} />)}</datalist>
-      <T label="Why it's needed" v={f.reason} on={v => set("reason", v)} rows={2} placeholder="What it's for and why now, so the approver can decide without asking" />
-
-      <div>
-        <p className={`${heading} mb-2`}>Supplier</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          <F label="Supplier" v={f.supplierName} on={v => set("supplierName", v)} list="po-suppliers" />
-          <F label="Contact" v={f.supplierContact} on={v => set("supplierContact", v)} />
-          <F label="Email" v={f.supplierEmail} on={v => set("supplierEmail", v)} type="email" />
-          <F label="Phone" v={f.supplierPhone} on={v => set("supplierPhone", v)} type="tel" />
-        </div>
-        <datalist id="po-suppliers">{suppliers.map(s => <option key={s} value={s} />)}</datalist>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-          <T label="Supplier address" v={f.supplierAddress} on={v => set("supplierAddress", v)} rows={2} />
-          <T label="Quote number or link" v={f.quoteRef} on={v => set("quoteRef", v)} rows={2} placeholder="Their quote reference, or the web page for the item" />
-        </div>
-      </div>
+      <datalist id="po-suppliers">{suppliers.map(s => <option key={s} value={s} />)}</datalist>
+      <T label="Why it's needed" v={f.reason} on={v => set("reason", v)} rows={2} />
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <p className={heading}>What&apos;s being bought</p>
+          <p className={heading}>Items</p>
           <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 min-h-11 cursor-pointer">
             <input type="checkbox" className="w-5 h-5 accent-teal-600" checked={f.pricesIncVat} onChange={e => set("pricesIncVat", e.target.checked)} />
-            The prices I&apos;m typing include VAT
+            Prices include VAT
           </label>
         </div>
         <div className="space-y-2">
           <div className={`hidden md:grid md:grid-cols-[minmax(0,1fr)_5rem_8rem_7rem_7rem_2.75rem] gap-2 text-[11px] uppercase tracking-wider ${muted}`}>
-            <span>Description</span><span>Qty</span><span>Price each {f.pricesIncVat ? "inc VAT" : "before VAT"}</span><span>VAT</span><span className="text-right">Line total</span><span />
+            <span>Description</span><span>Qty</span><span>{f.pricesIncVat ? "Price inc VAT" : "Price ex VAT"}</span><span>VAT</span><span className="text-right">Line total</span><span />
           </div>
           {f.lines.map((l, i) => {
             const s = sums.lines[i]
@@ -406,10 +354,29 @@ function RequestForm({ f, setF, departments, suppliers }: { f: Form; setF: (fn: 
         <Totals net={sums.netPence} vat={sums.vatPence} total={sums.totalPence} />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-2">
-        <T label="Deliver to" v={f.deliverTo} on={v => set("deliverTo", v)} rows={2} placeholder="Leave empty for Vectis, Fleck Way" />
-        <F label="Nominal code (for accounts)" v={f.nominalCode} on={v => set("nominalCode", v)} placeholder="Optional" />
-      </div>
+      {!more ? (
+        <button className="min-h-11 text-sm text-teal-700 dark:text-teal-400 hover:underline" onClick={() => setMore(true)}>+ More details (optional)</button>
+      ) : (
+        <div className="space-y-2 border-t border-gray-200 dark:border-gray-800 pt-4">
+          <p className={heading}>More details (optional)</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <F label="Department" v={f.department} on={v => set("department", v)} list="po-departments" />
+            <F label="Needed by" v={f.neededBy} on={v => set("neededBy", v)} type="date" />
+            <F label="Quote number or link" v={f.quoteRef} on={v => set("quoteRef", v)} />
+            <F label="Nominal code" v={f.nominalCode} on={v => set("nominalCode", v)} />
+          </div>
+          <datalist id="po-departments">{departments.map(d => <option key={d} value={d} />)}</datalist>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <F label="Supplier contact" v={f.supplierContact} on={v => set("supplierContact", v)} />
+            <F label="Supplier email" v={f.supplierEmail} on={v => set("supplierEmail", v)} type="email" />
+            <F label="Supplier phone" v={f.supplierPhone} on={v => set("supplierPhone", v)} type="tel" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <T label="Supplier address" v={f.supplierAddress} on={v => set("supplierAddress", v)} rows={2} />
+            <T label="Deliver to" v={f.deliverTo} on={v => set("deliverTo", v)} rows={2} placeholder="Leave empty for Vectis, Fleck Way" />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -474,6 +441,7 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
   const [onDay, setOnDay] = useState(todayIso())
   const [note, setNote] = useState("")
   const [uploading, setUploading] = useState(0)
+  const [moreActions, setMoreActions] = useState(false)
 
   const reload = useCallback(async (resetForm: boolean) => {
     try {
@@ -592,16 +560,10 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
               <span className="font-mono text-sm text-gray-500 dark:text-gray-400">{refs(r)}</span>
               <StatusPill status={r.status} />
             </p>
-            <h2 className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{r.title || "Nothing said about what it's for yet"}</h2>
-            <p className={`text-sm ${muted}`}>
-              Asked for by {own ? "you" : r.requestedByName || "—"}, {when(r.createdAt)}
-              {r.submittedAt && r.status !== "DRAFT" ? ` · sent for approval ${when(r.submittedAt)}` : ""}
-            </p>
+            <h2 className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{r.title || "Untitled"}</h2>
+            <p className={`text-sm ${muted}`}>Asked for by {own ? "you" : r.requestedByName || "—"}</p>
           </div>
-          <div className="text-right">
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">{money(r.totalPence)}</p>
-            <p className={`text-xs ${muted}`}>{money(r.netPence)} + {money(r.vatPence)} VAT</p>
-          </div>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">{money(r.totalPence)}</p>
           <button className={`${btn} hidden xl:inline-flex`} onClick={onClose}>✕ Close</button>
         </div>
 
@@ -609,20 +571,25 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
 
         <div className="flex flex-wrap gap-2">
           {can.has("approve") && <button className={btnGo} disabled={busy} onClick={() => ask("approve")}>✓ Approve</button>}
-          {can.has("sendback") && <button className={btn} disabled={busy} onClick={() => ask("sendback")}>↩ Send back for changes</button>}
+          {can.has("sendback") && <button className={btn} disabled={busy} onClick={() => ask("sendback")}>↩ Send back</button>}
           {can.has("reject") && <button className={btnBad} disabled={busy} onClick={() => ask("reject")}>✗ Reject</button>}
           {editing && <button className={btnGo} disabled={busy} onClick={() => saveForm(true)}>{dirty ? "Save and send for approval" : "Send for approval"}</button>}
           {can.has("withdraw") && <button className={btn} disabled={busy} onClick={() => ask("withdraw")}>Take it back to change it</button>}
-          {printable && <a className={`${btn} inline-flex items-center`} href={`/api/purchase-orders/pdf?id=${encodeURIComponent(r.id)}`} target="_blank" rel="noreferrer">🖨 Purchase order PDF</a>}
+          {printable && <a className={`${btn} inline-flex items-center`} href={`/api/purchase-orders/pdf?id=${encodeURIComponent(r.id)}`} target="_blank" rel="noreferrer">🖨 Print purchase order</a>}
           {can.has("ordered") && <button className={btnGo} disabled={busy} onClick={() => ask("ordered")}>Mark as ordered</button>}
           {can.has("received") && <button className={r.status === "ORDERED" ? btnGo : btn} disabled={busy} onClick={() => ask("received")}>Mark as received</button>}
-          {can.has("unorder") && <button className={btn} disabled={busy} onClick={() => act("unorder")}>Undo: not ordered yet</button>}
-          {can.has("unreceive") && <button className={btn} disabled={busy} onClick={() => act("unreceive")}>Undo: not received yet</button>}
-          {can.has("reopen") && <button className={btn} disabled={busy} onClick={() => ask("reopen")}>Re-open for changes</button>}
-          <button className={btn} disabled={busy} onClick={duplicate}>⧉ Copy into a new request</button>
-          {can.has("cancel") && <button className={btnBad} disabled={busy} onClick={() => ask("cancel")}>Cancel request</button>}
-          {can.has("delete") && <button className={btnBad} disabled={busy} onClick={remove}>Delete</button>}
+          <button className={btn} onClick={() => setMoreActions(m => !m)} aria-expanded={moreActions}>{moreActions ? "Less ▴" : "More ▾"}</button>
         </div>
+        {moreActions && (
+          <div className="flex flex-wrap gap-2">
+            {can.has("unorder") && <button className={btn} disabled={busy} onClick={() => act("unorder")}>Undo: not ordered yet</button>}
+            {can.has("unreceive") && <button className={btn} disabled={busy} onClick={() => act("unreceive")}>Undo: not received yet</button>}
+            {can.has("reopen") && <button className={btn} disabled={busy} onClick={() => ask("reopen")}>Re-open for changes</button>}
+            <button className={btn} disabled={busy} onClick={duplicate}>⧉ Copy into a new request</button>
+            {can.has("cancel") && <button className={btnBad} disabled={busy} onClick={() => ask("cancel")}>Cancel request</button>}
+            {can.has("delete") && <button className={btnBad} disabled={busy} onClick={remove}>Delete</button>}
+          </div>
+        )}
 
         {asking && (
           <div className={`rounded-lg border p-3 space-y-2 ${asking.tone === "bad" ? "border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30" : "border-teal-400 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/30"}`}>
@@ -647,11 +614,7 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
       </div>
 
       <div className={`${box} p-4 space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className={heading}>The request</p>
-          {!editing && r.status !== "DRAFT" && <p className={`text-xs ${muted}`}>{r.status === "PENDING" ? "Locked while it's waiting for approval." : "Locked since it was approved. Re-open it to change it."}</p>}
-          {!editing && r.status === "DRAFT" && <p className={`text-xs ${muted}`}>Only {r.requestedByName || "the person who asked"} or an admin can change it.</p>}
-        </div>
+        <p className={heading}>The request</p>
         {editing ? (
           <>
             <RequestForm f={f} setF={fn => setF(x => (x ? fn(x) : x))} departments={departments} suppliers={suppliers} />
@@ -664,8 +627,7 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
       </div>
 
       <div className={`${box} p-4 space-y-3`}>
-        <p className={heading}>Quotes, invoices and delivery notes</p>
-        {r.fileKeys.length === 0 && <p className={`text-sm ${muted}`}>None yet. Attach the quote so the approver can see it.</p>}
+        <p className={heading}>Files (quotes, invoices)</p>
         {r.fileKeys.length > 0 && (
           <ul className="space-y-1">
             {r.fileKeys.map((k, i) => (
@@ -685,11 +647,11 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
             {uploading > 0 && <span className={`text-sm ${muted}`}>Uploading, {uploading} to go…</span>}
           </div>
         )}
-        {!canRemoveFiles && r.fileKeys.length > 0 && <p className={`text-xs ${muted}`}>Files stay on the request once it&apos;s been sent, so the quote it was approved on is kept.</p>}
       </div>
 
-      <div className={`${box} p-4 space-y-3`}>
-        <p className={heading}>Notes and history</p>
+      <details className={`group ${box} p-4`}>
+        <summary className={`${heading} cursor-pointer min-h-11 flex items-center gap-2 list-none`}><span className="transition-transform group-open:rotate-90">▸</span> Notes and history ({r.events.length})</summary>
+        <div className="mt-3 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
           <textarea className={`${input} flex-1`} rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note for everyone on this request" />
           <button className={btnGo} disabled={busy || !note.trim()} onClick={() => act("note", { text: note })}>Add note</button>
@@ -704,7 +666,8 @@ function Detail({ id, summary, me, departments, suppliers, onListChanged, onErro
             </li>
           ))}
         </ul>
-      </div>
+        </div>
+      </details>
     </div>
   )
 }
@@ -724,31 +687,29 @@ function StatusBanner({ r, me, approveBlock, canApprove }: { r: Full; me: Me; ap
   const Box = ({ t, children }: { t: keyof typeof tone; children: React.ReactNode }) => <div className={`rounded-lg border px-3 py-2 text-sm ${tone[t]}`}>{children}</div>
 
   if (r.status === "DRAFT" && r.decidedAt) {
-    return <Box t="red"><b>Sent back for changes</b> by {r.decidedByName}, {when(r.decidedAt)}: {r.decisionNote}. Change it, then send it for approval again.</Box>
+    return <Box t="red"><b>Sent back</b> by {r.decidedByName}: {r.decisionNote}</Box>
   }
   if (r.status === "PENDING") {
     return (
       <Box t="amber">
-        <b>Waiting for approval.</b>{" "}
+        <b>Waiting for approval</b>{" "}
         {canApprove.length
-          ? <>Can be approved by {canApprove.join(", ")}.</>
-          : <>Nobody on the approvers list can approve {money(r.totalPence)} yet{own ? "" : ", apart from the person who asked"}. An admin needs to add an approver with a high enough limit.</>}
+          ? <>from {canApprove.map(n => (n === me.name ? "you" : n)).join(" or ")}.</>
+          : <>— nobody on the approvers list can approve {money(r.totalPence)} yet.</>}
         {me.isApprover && approveBlock && !own && <span className="block mt-1">{approveBlock}</span>}
-        {own && me.isApprover && <span className="block mt-1">You can&apos;t approve your own request.</span>}
       </Box>
     )
   }
   if (r.status === "REJECTED") {
-    return <Box t="red"><b>Rejected</b> by {r.decidedByName}{r.decidedAt ? `, ${when(r.decidedAt)}` : ""}: {r.decisionNote}</Box>
+    return <Box t="red"><b>Rejected</b> by {r.decidedByName}: {r.decisionNote}</Box>
   }
   if (r.status === "APPROVED" || r.status === "ORDERED" || r.status === "RECEIVED") {
-    return (
-      <Box t="green">
-        <b>Approved</b> by {r.decidedByName}{r.decidedAt ? `, ${when(r.decidedAt)}` : ""}{r.poNumber ? `, as ${poRef(r.poNumber)}` : ""}{r.decisionNote ? `: ${r.decisionNote}` : "."}
-        {r.orderedAt && <span className="block mt-1">Ordered {dayLabel(r.orderedAt)}{r.orderedByName ? ` by ${r.orderedByName}` : ""}{r.orderRef ? `, order ref ${r.orderRef}` : ""}.</span>}
-        {r.receivedAt && <span className="block mt-1">Received {dayLabel(r.receivedAt)}{r.receivedByName ? ` by ${r.receivedByName}` : ""}.</span>}
-      </Box>
-    )
+    const steps = [
+      `Approved by ${r.decidedByName}`,
+      r.orderedAt ? `ordered ${dayLabel(r.orderedAt)}${r.orderRef ? ` (ref ${r.orderRef})` : ""}` : "",
+      r.receivedAt ? `received ${dayLabel(r.receivedAt)}` : "",
+    ].filter(Boolean)
+    return <Box t="green">{steps.join(", ")}.{r.decisionNote ? ` ${r.decisionNote}` : ""}</Box>
   }
   return null
 }
@@ -845,8 +806,7 @@ function ApproversPanel({ me, onClose, onChanged, onError }: { me: Me; onClose: 
         <button className={btn} onClick={onClose}>✕ Close</button>
       </div>
       <p className={`text-sm ${muted}`}>
-        A request can be approved by anyone here whose limit covers its total including VAT, apart from the person who asked for it.
-        Everyone can see this list; only an admin can change it.{me.isApprover ? ` You can approve ${limitLabel(me.limitPence)}.` : ""}
+        Each person here can approve other people&apos;s requests up to their limit, including VAT. Leave the limit empty for no limit.
       </p>
 
       {loading ? <p className={`text-sm ${muted}`}>Loading…</p> : approvers.length === 0 ? (
