@@ -1,4 +1,4 @@
-// The commit history from 1 July 2026 up to 2026-12-04, committed into the repo.
+// The commit history from 1 July 2026 up to 2026-12-08, committed into the repo.
 //
 // ⚠ THIS IS THE ONLY COMPLETE HISTORY THE RUNNING APP CAN SEE. Railway's build
 // has no .git, so scripts/capture-changelog.mjs falls back to the deploy
@@ -19,6 +19,7 @@
 export type SeedCommit = { sha: string; author: string; date: string; subject: string }
 
 export const CHANGELOG_SEED: SeedCommit[] = [
+  {"sha":"b7eb7dd28c0d7ca87babec06bcada7ee0347a28e","author":"jack-vectis","date":"2026-12-08T11:35:55Z","subject":"close tote in BC"},
   {"sha":"cefc2e0526274f20a1606c264c84358e19f41a1d","author":"Jordan Orange","date":"2026-12-04T14:36:17Z","subject":"New review screen"},
   {"sha":"2362a8752f1c66b3086bfea5d135f807a276edc7","author":"jack-vectis","date":"2026-11-26T14:51:20Z","subject":"photo prep auto crop fix"},
   {"sha":"4b807952b6904fdc6d9ed835307c1993d29a665a","author":"jack-vectis","date":"2026-11-24T12:32:30Z","subject":"photo pull listed sales"},

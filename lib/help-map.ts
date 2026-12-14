@@ -332,6 +332,19 @@ export const DESTINATIONS: Destination[] = [
       "crm collection", "collections from the crm", "book a crm collection", "submission collection",
     ],
   },
+  // Purchase orders: asking to buy something and getting it approved. Not "order" or "invoice" alone,
+  // which belong to buyers' invoices and the Accounts months.
+  {
+    ask: "How do I get something approved to buy?",
+    name: "Purchase orders", href: "/tools/accounts/purchase-orders", app: "PURCHASE_ORDERS",
+    what: "🧾 Purchase orders (Admin & Operations, with the Accounts tiles): ask to buy something and get it approved before it's ordered. Make a request with what it's for and why, the supplier, the lines (description, quantity, price and VAT — prices with or without VAT), when it's needed and where it goes, and attach the quote. Send it for approval: someone on the approvers list whose limit covers the total approves it, rejects it or sends it back for changes, and nobody can approve their own. Approval gives it a PO number and 🖨 prints the purchase order to send to the supplier. Then mark it Ordered and Received. Waiting for my approval lists what's waiting for you. Every change, decision and note is kept on its history with who and when. Admins choose the approvers and their limits under ⚙ Approvers.",
+    also: [
+      "purchase order", "purchase orders", "purchase request", "purchase requisition", "requisition", "raise a po",
+      "po number", "get approval to buy", "approve a purchase", "approve a po", "approval limit", "spending limit",
+      "who approves purchases", "buy something for the office", "order from a supplier", "supplier quote",
+      "print a purchase order", "purchase order pdf", "waiting for approval", "sent back for changes",
+    ],
+  },
   {
     name: "Goods In → Number series & email", href: "/tools/warehouse/settings", app: "WAREHOUSE",
     what: "Where the receipt, tote, pallet and (optional) vendor number series carry on from, and the connection to the mailbox receipts are emailed from. Only a Warehouse admin can change them.",

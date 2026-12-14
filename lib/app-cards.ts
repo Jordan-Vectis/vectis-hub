@@ -384,6 +384,22 @@ export const APP_CARD_DEFS: AppCardDef[] = [
     allUsers:           false,
   },
   {
+    // Purchase requests, approved before anything is ordered, then printed as a purchase order.
+    // Sits with the other Accounts tiles. Its own grant; who may approve is the tool's own list.
+    key:                "PURCHASE_ORDERS",
+    href:               "/tools/accounts/purchase-orders",
+    defaultLabel:       "Purchase orders",
+    defaultDescription: "Ask to buy something, get it approved, then print the purchase order for the supplier. Every request, approval and order kept in one place.",
+    icon:               "🧾",
+    border:             "border-teal-500",
+    iconBg:             "text-teal-400",
+    btnBg:              "bg-teal-600 hover:bg-teal-500",
+    glow:               "hover:shadow-teal-900/40",
+    group:              "OPERATIONS",
+    appKey:             "PURCHASE_ORDERS",
+    allUsers:           false,
+  },
+  {
     key:                "CONDITION_REPORTS",
     href:               "/tools/condition-reports",
     defaultLabel:       "Conditions Reports",

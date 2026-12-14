@@ -3822,6 +3822,49 @@ it's an overnight — with the booking confirmation number and file.
   20261123120000_collection_bookings + the MIGRATIONS array — **needs Run Migrations**). Listed in
   `lib/data-map.ts` and `lib/help-map.ts`. Nothing touches Business Central.
 
+## 🧾 Accounts → Purchase orders (2026-12-14)
+
+Admin & Operations → **Purchase orders** (`/tools/accounts/purchase-orders`, app key
+`PURCHASE_ORDERS`, its own grant — admins always have it). Ask to buy something, get it approved, then
+print the purchase order for the supplier. Code: `lib/purchase-orders-shared.ts` (statuses, money, who may
+do what), `lib/purchase-orders.ts` (server), `app/api/purchase-orders/*`, `lib/purchase-order-pdf.ts`.
+
+- **Statuses:** DRAFT → PENDING (waiting for approval) → APPROVED → ORDERED → RECEIVED, or REJECTED /
+  CANCELLED. Sent back = DRAFT again with the approver's reason on it. Every move is an `updateMany` on the
+  status it was read in, so two people pressing at once can't both win (409 "Someone else has just
+  changed this request").
+- **Who may do what is `actionsFor()`**, one function used by the page to show buttons AND by every
+  route to allow them. Change it there, never in a route alone.
+- **Approvers** are a list an admin keeps (⚙ Approvers, `PurchaseApprover`), each with a limit or none.
+  ⚠ The limit is checked against the total **including VAT**. ⚠ **Nobody approves their own request** —
+  an admin included, and an admin is NOT an approver unless they're on the list. An approver who loses
+  the app can't approve until given it back. Changes to the list are logged (admins see the log).
+- **The PO number is given at approval**, in the same transaction, from the sequence
+  `PurchaseRequisition_po_seq`, and only once: re-opening an approved request keeps its number, so a PO
+  already sent to a supplier never changes. PR numbers (`ref`) are given when the request is made.
+- ⚠ An approval names what was approved: the page sends `seenSubmittedAt`, and if the request was taken
+  back, changed and sent again while the approver had it open, the approval is refused and the page
+  reloads it.
+- A request only goes for approval with a title, a supplier and at least one priced line. "Send" on one
+  that isn't ready saves it as a draft and says what's missing. Sending one no approver can cover warns,
+  and it waits.
+- **Everyone with the app sees every request** (the "Open" list leaves out other people's drafts they
+  haven't sent; "All" shows them). Locked while waiting and once approved — "Take it back" / "Re-open"
+  to change it. Every change, decision and note is in `PurchaseRequisitionEvent` with who and when.
+- **🖨 Purchase order PDF** (`/api/purchase-orders/pdf?id=`) only once approved: supplier and deliver-to
+  boxes, the lines, net / VAT / total, who approved it, and "Please quote PO-xxxx on your invoice".
+  Deliver-to left empty prints Vectis, Fleck Way.
+- ⚠ **Files** (quotes, invoices, delivery notes — `purchase-orders/<request id>/…` in R2) are served ONLY
+  by `/api/purchase-orders/file` (app-gated, 15-minute signed link, exact key shape `PO_FILE_RE`).
+  `/api/catalogue/photo-proxy`, `/api/catalogue/signed-url` and `/api/image` refuse that prefix.
+- Only an admin can **delete** a request (it removes its files and is logged with what it was);
+  everyone else Cancels, which keeps it.
+- **Nothing is sent outside the page** — no email, no bell. Approvers see "Waiting for your approval"
+  when they open it.
+- Tables `PurchaseRequisition` / `PurchaseRequisitionLine` / `PurchaseApprover` /
+  `PurchaseRequisitionEvent` (migration 20261214120000_purchase_orders + the MIGRATIONS array — **needs
+  Run Migrations**). Listed in `lib/data-map.ts` and `lib/help-map.ts`. Nothing touches Business Central.
+
 ## 🔐 Two-factor login (2026-10-22)
 
 Jordan: a tick box per person — *"Could we set it up as a tick box in the user panel would make

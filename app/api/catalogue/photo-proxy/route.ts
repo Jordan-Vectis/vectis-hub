@@ -7,6 +7,7 @@ import { isSafeInlineType, needsJpegCopy } from "@/lib/media"
 import { ensureJpegCopy } from "@/lib/media-convert"
 import { REFUND_PHOTO_PREFIX } from "@/lib/refunds"
 import { COLLECTION_FILE_PREFIX } from "@/lib/collection-bookings-shared"
+import { PO_FILE_PREFIX } from "@/lib/purchase-orders-shared"
 
 // Streams a lot photo out of R2 behind the login.
 //
@@ -25,6 +26,8 @@ export async function GET(req: NextRequest) {
     if (key.trim().toLowerCase().startsWith(REFUND_PHOTO_PREFIX)) return new NextResponse("Not found", { status: 404 })
     // Collection booking files (vendors' items at home, staff hotel bookings) need the app: /api/collection-bookings/file.
     if (key.trim().toLowerCase().startsWith(COLLECTION_FILE_PREFIX)) return new NextResponse("Not found", { status: 404 })
+    // Purchase order quotes and invoices need the app: /api/purchase-orders/file.
+    if (key.trim().toLowerCase().startsWith(PO_FILE_PREFIX)) return new NextResponse("Not found", { status: 404 })
 
     // iPhone HEIC, scanner TIFF and camera RAW (an Induction slide image, say): a person's browser gets
     // the JPEG copy, as most browsers can't show the original (lib/media-convert.ts). ⚠ Background jobs

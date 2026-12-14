@@ -262,6 +262,10 @@ export const DATA_MAP: DataMapArea[] = [
       { model: "UncollectedShipping", personal: "staff", what: "Where an uncollected case stands for shipping, copied from BC by the nightly check: the collection docket numbers of its lots, the shipment request numbers on them with their status, date and tracking number, and who packed them (a member of staff's name)." },
       { model: "BankStatement", personal: "staff", what: "An uploaded statement: its label, whose card it is, and the page images." },
       { model: "BankTransaction", what: "A single line on a statement — dates, description, reference, amount and any fee — and which documents it was matched to." },
+      { model: "PurchaseRequisition", personal: "staff", what: "A purchase request: what it's for and why, the department, nominal code, when it's needed and where it goes, the supplier's name, contact, email, phone and address, the quote, the totals, its quotes and invoices, who asked for it, who approved, rejected or sent it back and what they said, the PO number, and when it was ordered and received and by whom." },
+      { model: "PurchaseRequisitionLine", what: "A line on a purchase request: what it is, how many, the price of one, the VAT rate, and its net and VAT." },
+      { model: "PurchaseApprover", personal: "staff", what: "Who may approve purchase requests and up to what amount, and who added them." },
+      { model: "PurchaseRequisitionEvent", personal: "staff", what: "Everything done on a purchase request — made, changed (with the before and after), sent for approval, approved, rejected, sent back, ordered, received, cancelled, notes and files — and every change to the approvers list, with which member of staff did it and when." },
     ],
   },
   {
